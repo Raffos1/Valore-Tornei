@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valore Tornei 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page-shell">
+    <section class="hero-card">
+      <div class="hero-copy">
+        <span class="eyebrow">Strumento Valore Tornei</span>
+        <div class="input-card">
+          <label for="tournamentName">Nome del torneo</label>
+          <div class="input-row">
+            <input id="tournamentName" type="text" placeholder="Es. Winds of Piracy 18" />
+            <button id="startButton" class="button primary">Avvia</button>
+          </div>
+          <p id="helpText" class="help-text">Pagina statica: i giocatori vengono caricati da <code>players.json</code>. Nessuna elaborazione lato server è disponibile.</p>
+        </div>
+        <div id="tournamentPanel" class="tournament-panel hidden">
+          <h2 id="tournamentTitle">Torneo:</h2>
+          <p>Giocatori iscritti:</p>
+          <ul id="playerList" class="player-list"></ul>
+          <div class="decision-row">
+            <span>Completa l'operazione?</span>
+            <button id="yesButton" class="button primary small">Sì</button>
+            <button id="noButton" class="button secondary small">No</button>
+          </div>
+          <p id="statusMessage" class="status-message"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      let players = [];
+      const nameInput = document.getElementById('tournamentName');
+      const startButton = document.getElementById('startButton');
+      const panel = document.getElementById('tournamentPanel');
+      const title = document.getElementById('tournamentTitle');
+      const list = document.getElementById('playerList');
+      const decisionRow = document.querySelector('.decision-row');
+      const yesButton = document.getElementById('yesButton');
+      const noButton = document.getElementById('noButton');
+      const statusMessage = document.getElementById('statusMessage');
+
+      function populatePlayers() {
+        list.innerHTML = '';
+        if (players.length === 0) {
+          const item = document.createElement('li');
+          item.textContent = 'Nessun giocatore trovato.';
+          list.appendChild(item);
+          return;
+        }
+        players.forEach(player => {
+          const tier = player.tier || 'n/d';
+          const item = document.createElement('li');
+          item.textContent = `${player.name} (Tier ${tier})`;
+          list.appendChild(item);
+        });
+      }
+
+      function setStatus(text, positive) {
+        statusMessage.textContent = text;
+        statusMessage.className = `status-message ${positive ? 'positive' : 'negative'}`;
+      }
+
+      function setLoading(isLoading) {
+        startButton.disabled = isLoading;
+        yesButton.disabled = isLoading;
+        noButton.disabled = isLoading;
+        startButton.textContent = isLoading ? 'Caricamento...' : 'Avvia';
+        if (isLoading) {
+          setStatus('Ordinando i seeds…', true);
+        }
+      }
+
+      function fetchWithTimeout(url, options = {}, timeoutMs = 120000) {
+        return Promise.race([
+          fetch(url, options),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Timeout: il server non risponde.')), timeoutMs)
+          ),
+        ]);
+      }
+
+      function showTournament(name) {
+        if (!name.trim()) {
+          nameInput.focus();
+          return;
+        }
+        title.textContent = `Torneo: ${name.trim()}`;
+        panel.classList.remove('hidden');
+        populatePlayers();
+        decisionRow.style.display = 'none';
+        if (players.length) {
+          setStatus('Lista giocatori caricata da players.json. Questa pagina è in sola lettura.', true);
+        } else {
+          setStatus('Nessun giocatore disponibile.', false);
+        }
+      }
+
+      async function loadPlayers(tournament) {
+        setLoading(true);
+        try {
+          const response = await fetchWithTimeout('players.json');
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error('Errore caricamento file statico players.json');
+          }
+
+          if (Array.isArray(data.players)) {
+            players = data.players.map(player => {
+              if (typeof player === 'string') {
+                return { name: player, tier: 'n/d' };
+              }
+              return {
+                name: player.name || '',
+                tier: player.tier || player.tier_raw || 'n/d',
+              };
+            }).filter(p => p.name);
+          } else {
+            players = [];
+          }
+
+          if (players.length === 0) {
+            setStatus('Nessun giocatore trovato in players.json.', false);
+          }
+        } catch (error) {
+          players = [];
+          setStatus(`Errore: ${error.message}. Controlla che players.json sia presente.`, false);
+          console.warn('Errore caricamento giocatori:', error);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      startButton.addEventListener('click', async () => {
+        const name = nameInput.value.trim();
+        if (!name) {
+          nameInput.focus();
+          return;
+        }
+        await loadPlayers(name);
+        showTournament(name);
+      });
+
+      yesButton.addEventListener('click', () => {
+        setStatus('Funzione non disponibile in questa versione statica.', false);
+      });
+
+      noButton.addEventListener('click', () => {
+        setStatus('Questa pagina è in sola lettura. Le modifiche non sono supportate.', false);
+      });
+
+      nameInput.focus();
+    });
+  </script>
+</body>
+</html>
